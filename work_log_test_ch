@@ -1,0 +1,51 @@
+## test run of chscan.pl on one sample (SN280R1) from sennet082526 ##
+## sample source: /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526
+## new results:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch
+
+## wrappers used by chscan.pl must be on these branches ##
+cd /storage1/fs1/songcao/Active/Git/somaticwrapper
+git checkout tonly.v3.1
+
+cd /storage1/fs1/songcao/Active/Git/rcwrapper
+git checkout v1.3
+
+## step 1: bam table with one sample ##
+mkdir -p /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch
+
+grep -P '^SN280R1\t' /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526/input.bam.tsv > /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/input.bam.tsv
+
+## step 2: check the commands first (nothing is submitted) ##
+cd /storage1/fs1/songcao/Active/Git/CHscan
+
+perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --step 0 --dry 1
+
+## step 3: run all steps with dependencies ##
+perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --step 0
+
+## or run step by step ##
+# perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --step 1
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --step 2
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --q general --users songcao --groupname SomaticWXS --step 3
+# perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --q general --users songcao --groupname SomaticWXS --step 4
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --step 5
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch --name test --q general --users songcao --groupname SomaticWXS --step 6
+
+## step 4: check jobs and results ##
+bjobs -g /songcao/SomaticWXS
+
+## results
+## Mutect2 run:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/tonly/test
+## hotspot run:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/hotdpotch/test
+## CH mutations:  /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/summary/test.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
+## CH hotspots:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/hotdpotch/test/test.vaf.summary.0.05.r2.tsv
+## chscan logs:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/chscan.test.log
+
+cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/summary/test.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
+cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/hotdpotch/test/test.vaf.summary.0.05.r2.tsv
+
+## step 5: compare with the sennet082526 run ##
+## expected for SN280R1: one CH mutation, TET2 chr4:105243584 C>- p.S1224Rfs*23 (t_depth 302, t_alt 24, vaf 0.079)
+## expected hotspots: header only (SN280R1 has no hotspot passing vaf > 5% and >= 2 reads)
+grep SN280R1 /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/summary/sennet082526.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv | diff - <(grep SN280R1 /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/summary/test.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv)
+
+grep SN280R1 /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/hotdpotch/sennet082526/sennet082526.vaf.summary.tsv | diff - <(grep SN280R1 /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch/hotdpotch/test/test.vaf.summary.tsv)
