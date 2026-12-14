@@ -1,0 +1,48 @@
+## chscan.pl run of all samples from sennet082526 ##
+## bam table:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526/input.bam.tsv
+## new results: /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch
+
+## wrappers used by chscan.pl must be on these branches ##
+cd /storage1/fs1/songcao/Active/Git/somaticwrapper
+git checkout tonly.v3.1
+
+cd /storage1/fs1/songcao/Active/Git/rcwrapper
+git checkout v1.3
+
+## step 1: bam table ##
+mkdir -p /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch
+
+cp /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526/input.bam.tsv /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/input.bam.tsv
+
+## step 2: check the commands first (nothing is submitted) ##
+cd /storage1/fs1/songcao/Active/Git/CHscan
+
+perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 0 --dry 1
+
+## step 3: run all steps with dependencies ##
+perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 0
+
+## or run step by step ##
+# perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 1
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 2
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 3
+# perl chscan.pl --bam /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/input.bam.tsv --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 4
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 5
+# perl chscan.pl --rdir /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch --ref /storage1/fs1/dinglab/Active/Projects/scao/Database/hg38_database/GRCh38.d1.vd1/GRCh38.d1.vd1.fa --q general --users songcao --groupname SomaticWXS --snpat '-Ja|-JM|-Jm|-J1Jm' --step 6
+
+## step 4: check jobs and results ##
+bjobs -g /songcao/SomaticWXS
+
+## results
+## run folder:    /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch
+## logs:          /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch.log
+## CH mutations:  /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
+## CH hotspots:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.vaf.summary.0.05.r2.tsv
+
+cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
+cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.vaf.summary.0.05.r2.tsv
+
+## step 5: compare with the original sennet082526 run ##
+diff /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/summary/sennet082526.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
+
+diff /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/hotdpotch/sennet082526/sennet082526.vaf.summary.0.05.r2.tsv /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.vaf.summary.0.05.r2.tsv

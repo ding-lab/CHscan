@@ -15,7 +15,7 @@ our $RC_J2_JID = '';   # rcwrapper run-level report job (vaf.summary.tsv)
 our $J6_JID    = '';   # hotspot vaf filter
 # --------------------------------
 
-my $version = 1.0;
+my $version = 1.1;
 
 # color for logs / usage
 my $yellow = "\e[33m";
@@ -29,21 +29,22 @@ CH mutation detection pipeline: tumor-only Mutect2 calling on normal/blood bams
 (somaticwrapper), CH gene filtering, and readcount of CH hotspot mutations (rcwrapper)
 Pipeline version: $version
 
-$yellow     Usage: perl \$0 --bam --rdir --name --ref --users --groupname --step [--q --sre ...] $normal
+$yellow     Usage: perl \$0 --bam --rdir --ref --users --groupname --step [--log --q --sre ...] $normal
 
 <bam>   = bam table, tab-delimited, no header or header starting with Patient_ID (required for steps 0, 1, 4):
           col1 patient id, col2 sample name, col4 tissue type, col5 data type, col6 bam path
-<rdir>  = full path of the project folder; results are written to (required)
-          <rdir>/tonly/<name>      tumor-only Mutect2 run (somaticwrapper)
-          <rdir>/hotdpotch/<name>  hotspot readcount run (rcwrapper)
-          <rdir>/summary           CH mutation tables
-<name>  = name of this run, e.g. sennet082526 (required)
+<rdir>  = full path of the folder holding files for this run (required); <name> is the folder name
+          <rdir>/<patient>/                   bams, Mutect2 and readcount results of one patient
+          <rdir>/<name>.mutect2.maf.rc        merged maf (somaticwrapper)
+          <rdir>/<name>.mutect2.ch.*          CH mutation tables
+          <rdir>/<name>.vaf.summary*.tsv      hotspot readcount (rcwrapper) and filtered hotspots
+<log>   = full path of the folder for saving job scripts and LSF logs (default <rdir>.log)
 <step>  = run a stage (required):
 $green [0] Submit all steps with dependencies
-$green [1] Set up tumor-only run folder (link bams as <patient>.remDup.bam)
+$green [1] Set up run folder for Mutect2 (link bams as <rdir>/<patient>/<patient>.remDup.bam)
 $green [2] Run somaticwrapper tumor-only pipeline (Mutect2 -> maf.rc)
 $green [3] Filter the maf for CH genes, remove silent, add VAF
-$cyan  [4] Set up hotspot run folder (link bams as <patient>.N.bam, copy hotspot vcf)
+$cyan  [4] Set up run folder for hotspots (link bams as <patient>.N.bam, copy hotspot vcf as <patient>.rc.vcf)
 $cyan  [5] Run rcwrapper (bam-readcount of CH hotspots)
 $cyan  [6] Filter hotspot readcount summary by VAF and variant reads$normal
 
@@ -74,7 +75,7 @@ OUT
 my $step_number      = -1;
 my $f_bam_table      = '';
 my $run_dir          = '';
-my $run_name         = '';
+my $log_dir          = '';
 my $h38_REF          = '';
 my $q_name           = 'general';
 my $compute_username = '';
@@ -100,7 +101,7 @@ GetOptions(
   "step=i"        => \$step_number,
   "bam=s"         => \$f_bam_table,
   "rdir=s"        => \$run_dir,
-  "name=s"        => \$run_name,
+  "log=s"         => \$log_dir,
   "ref=s"         => \$h38_REF,
   "q=s"           => \$q_name,
   "users=s"       => \$compute_username,
@@ -123,7 +124,7 @@ GetOptions(
   "dry=i"         => \$dry,
 ) or die $usage;
 
-if ($run_dir eq "" || $run_name eq "" || $step_number < 0 || $step_number > 6 ||
+if ($run_dir eq "" || $step_number < 0 || $step_number > 6 ||
     $group_name eq "" || $compute_username eq "") {
   print "wrong option\n$usage";
   exit 1;
@@ -137,28 +138,31 @@ if ($need_bam{$step_number} && ! -s $f_bam_table)  { die "ERROR: bam table not f
 if ($need_ref{$step_number} && ! -s $h38_REF)      { die "ERROR: reference not found: $h38_REF\n"; }
 
 $run_dir =~ s/(.+)\/$/$1/;
+my $run_name = (split(/\//, $run_dir))[-1];
+if ($log_dir eq "") { $log_dir = "$run_dir.log"; }
+$log_dir =~ s/(.+)\/$/$1/;
 $sw_dir  =~ s/(.+)\/$/$1/;
 $rc_dir  =~ s/(.+)\/$/$1/;
 
 print "run dir=$run_dir\n";
 print "run name=$run_name\n";
+print "log dir=$log_dir\n";
 print "step num=$step_number\n";
 print "queue name=$q_name\n";
 print "status rerun=$status_rerun\n";
 print "dry run=$dry\n";
 
 # ---- paths & dirs ----
-my $tonly_dir   = "$run_dir/tonly/$run_name";       # somaticwrapper run dir
-my $tonly_log   = "$run_dir/tonly/$run_name.log";
-my $hotspot_dir = "$run_dir/hotdpotch/$run_name";   # rcwrapper run dir
-my $hotspot_log = "$run_dir/hotdpotch/$run_name.log";
-my $summary_dir = "$run_dir/summary";
-my $HOME1       = "$run_dir/chscan.$run_name.log";  # chscan job scripts & LSF logs
+# one run folder for both wrappers (same layout as a somaticwrapper run folder);
+# the log folder must stay outside of it: every folder in <rdir> is taken as a sample
+my $HOME1 = $log_dir;
 
 my $job_files_dir = "$HOME1/tmpchscan";
 my $lsf_file_dir  = "$HOME1/LSF_DIR_CHSCAN";
 
-foreach my $d ($tonly_dir, $hotspot_dir, $summary_dir, $job_files_dir, $lsf_file_dir) {
+if (index("$log_dir/", "$run_dir/") == 0) { die "ERROR: --log must not be inside --rdir ($run_dir)\n"; }
+
+foreach my $d ($run_dir, $job_files_dir, $lsf_file_dir) {
   if (! -d $d) { system("mkdir", "-p", $d) == 0 or die "ERROR: cannot create $d\n"; }
 }
 
@@ -170,10 +174,10 @@ if (!File::Spec->file_name_is_absolute($script_dir)) { $script_dir = File::Spec-
 my $run_script_path = "/usr/bin/perl $script_dir/";
 
 # inputs / outputs shared between steps
-my $f_maf_rc     = "$tonly_dir/$run_name.mutect2.maf.rc";
-my $ch_prefix    = "$summary_dir/$run_name.mutect2.ch.with.header.rmsilent.maf";
-my $f_vaf_sum    = "$hotspot_dir/$run_name.vaf.summary.tsv";
-my $f_vaf_filter = sprintf("%s/%s.vaf.summary.%.2f.r%d.tsv", $hotspot_dir, $run_name, $hs_minvaf / 100, $hs_minreads);
+my $f_maf_rc     = "$run_dir/$run_name.mutect2.maf.rc";
+my $ch_prefix    = "$run_dir/$run_name.mutect2.ch.with.header.rmsilent.maf";
+my $f_vaf_sum    = "$run_dir/$run_name.vaf.summary.tsv";
+my $f_vaf_filter = sprintf("%s/%s.vaf.summary.%.2f.r%d.tsv", $run_dir, $run_name, $hs_minvaf / 100, $hs_minreads);
 
 # ---------------- SUBS ----------------
 
@@ -220,7 +224,7 @@ sub read_bam_table {
 # link bam + index into <dir>/<pid>/<pid>.<suffix>
 sub link_bams {
   my ($dir_out, $suffix) = @_;
-  my $n = 0;
+  my @pids = ();
   foreach my $s (read_bam_table()) {
     my ($pid, $f_bam) = @$s;
     my $dir_out_s = "$dir_out/$pid";
@@ -235,9 +239,9 @@ sub link_bams {
     }
     else { print $red, "WARNING: no bam index found for $f_bam\n", $normal; }
     print $dir_out_s, "\n";
-    $n++;
+    push @pids, $pid;
   }
-  return $n;
+  return @pids;
 }
 
 # run a wrapper (somaticwrapper / rcwrapper) from its own folder, echo its
@@ -273,17 +277,17 @@ sub submit_job {
 
 # step 1
 sub setup_tonly {
-  print $yellow, "\nSetting up tumor-only run folder $tonly_dir ...", $normal, "\n";
-  my $n = link_bams($tonly_dir, "remDup.bam");
-  print "$n samples linked in $tonly_dir\n";
+  print $yellow, "\nSetting up run folder $run_dir for Mutect2 ...", $normal, "\n";
+  my @pids = link_bams($run_dir, "remDup.bam");
+  print scalar(@pids), " samples linked in $run_dir\n";
 }
 
 # step 2
 sub run_somaticwrapper {
   my ($sw_step_used) = @_;
   check_branch($sw_dir, $sw_branch, "somaticwrapper.pl");
-  print $yellow, "\nRunning somaticwrapper (step $sw_step_used) on $tonly_dir ...", $normal, "\n";
-  my $cmd = "perl somaticwrapper.pl --rdir $tonly_dir --log $tonly_log --ref $h38_REF --q $q_name --users $compute_username --groupname $group_name --sre $status_rerun --mincov_t $mincov_t --minvaf $minvaf --step $sw_step_used";
+  print $yellow, "\nRunning somaticwrapper (step $sw_step_used) on $run_dir ...", $normal, "\n";
+  my $cmd = "perl somaticwrapper.pl --rdir $run_dir --log $log_dir --ref $h38_REF --q $q_name --users $compute_username --groupname $group_name --sre $status_rerun --mincov_t $mincov_t --minvaf $minvaf --step $sw_step_used";
   $SW_J5_JID = run_wrapper($sw_dir, $cmd, "j5");
   print "somaticwrapper run-level job: j5=$SW_J5_JID\n";
 }
@@ -309,25 +313,20 @@ sub bsub_ch_maf {
 
 # step 4
 sub setup_hotspot {
-  print $yellow, "\nSetting up hotspot run folder $hotspot_dir ...", $normal, "\n";
+  print $yellow, "\nSetting up run folder $run_dir for hotspot readcount ...", $normal, "\n";
   die "ERROR: hotspot vcf not found: $f_hotspot\n" unless -s $f_hotspot;
-  my $n = link_bams($hotspot_dir, "N.bam");
-  opendir(my $DH, $hotspot_dir) or die "Cannot open dir $hotspot_dir: $!\n";
-  foreach my $s (sort readdir $DH) {
-    next if $s =~ /^\./;
-    my $dir_out = "$hotspot_dir/$s";
-    next unless -d $dir_out;
-    system("cp", $f_hotspot, "$dir_out/$s.rc.vcf") == 0 or die "ERROR: cannot copy $f_hotspot to $dir_out\n";
+  my @pids = link_bams($run_dir, "N.bam");
+  foreach my $pid (@pids) {
+    system("cp", $f_hotspot, "$run_dir/$pid/$pid.rc.vcf") == 0 or die "ERROR: cannot copy $f_hotspot to $run_dir/$pid\n";
   }
-  closedir $DH;
-  print "$n samples linked in $hotspot_dir\n";
+  print scalar(@pids), " samples linked in $run_dir\n";
 }
 
 # step 5
 sub run_rcwrapper {
   check_branch($rc_dir, $rc_branch, "rcwrapper.pl");
-  print $yellow, "\nRunning rcwrapper on $hotspot_dir ...", $normal, "\n";
-  my $cmd = "perl rcwrapper.pl --rdir $hotspot_dir --log $hotspot_log --ref $h38_REF --users $compute_username --groupname $group_name --q $q_name --step 0";
+  print $yellow, "\nRunning rcwrapper on $run_dir ...", $normal, "\n";
+  my $cmd = "perl rcwrapper.pl --rdir $run_dir --log $log_dir --ref $h38_REF --users $compute_username --groupname $group_name --q $q_name --step 0";
   $RC_J2_JID = run_wrapper($rc_dir, $cmd, "j2");
   print "rcwrapper run-level job: j2=$RC_J2_JID\n";
 }

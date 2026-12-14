@@ -1,4 +1,4 @@
-# CHscan v1.0
+# CHscan v1.1
 
 **CHscan** is a Perl pipeline for detecting **clonal hematopoiesis (CH) mutations** from normal/blood BAM files.
 It runs on **Compute1 (LSF)** and wraps two existing pipelines:
@@ -14,10 +14,10 @@ Contact: Song Cao (scao@wustl.edu)
 
 Starting from a table of BAM files, CHscan:
 
-1. Selects the normal/blood BAMs and links them into a tumor-only run folder.
+1. Selects the normal/blood BAMs and links them into the run folder, one subfolder per patient.
 2. Runs Mutect2 in tumor-only mode (somaticwrapper) to produce a merged MAF with read counts.
 3. Keeps non-silent mutations in CH genes and adds the VAF.
-4. Links the same BAMs into a hotspot run folder with the CH hotspot list.
+4. Links the same BAMs for readcount and copies the CH hotspot list into each patient folder.
 5. Runs bam-readcount on the hotspot positions (rcwrapper).
 6. Keeps hotspots that pass the VAF and variant-read cutoffs.
 
@@ -28,10 +28,10 @@ Starting from a table of BAM files, CHscan:
 | Step | Description |
 |------|-------------|
 | **0** | Submit all steps with dependencies |
-| **1** | Set up the tumor-only run folder (link BAMs as `<patient>.remDup.bam`) |
+| **1** | Set up the run folder for Mutect2 (link BAMs as `<rdir>/<patient>/<patient>.remDup.bam`) |
 | **2** | Run somaticwrapper tumor-only pipeline (Mutect2 -> `maf.rc`) |
 | **3** | Filter the MAF for CH genes, remove silent mutations, add VAF |
-| **4** | Set up the hotspot run folder (link BAMs as `<patient>.N.bam`, copy hotspot vcf) |
+| **4** | Set up the run folder for hotspots (link BAMs as `<patient>.N.bam`, copy hotspot vcf as `<patient>.rc.vcf`) |
 | **5** | Run rcwrapper (bam-readcount of CH hotspots) |
 | **6** | Filter the hotspot readcount summary by VAF and variant reads |
 
@@ -78,15 +78,15 @@ matches `--dtype`, and, if given, the sample name matches `--snpat`. One BAM is 
 ## Usage
 
 ```
-perl chscan.pl --bam <bam table> --rdir <project folder> --name <run name> --ref <reference fasta> \
+perl chscan.pl --bam <bam table> --rdir <run folder> --ref <reference fasta> \
   --users <compute1 user> --groupname <job group> --q general --step 0
 ```
 
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--bam` | BAM table (required for steps 0, 1, 4) | |
-| `--rdir` | Project folder for the results (required) | |
-| `--name` | Run name (required) | |
+| `--rdir` | Run folder for the results (required); the folder name is used as the run name | |
+| `--log` | Folder for job scripts and LSF logs; must be outside `--rdir` | `<rdir>.log` |
 | `--ref` | Reference fasta (required for steps 0, 2, 5) | |
 | `--users` | Compute1 username, used in the job group `/<users>/<groupname>` (required) | |
 | `--groupname` | Job group name (required) | |
@@ -113,22 +113,28 @@ Run with `--dry 1` first to see what will be submitted. Folder setup (steps 1 an
 
 ## Output
 
+One run folder, laid out like a somaticwrapper run folder (`<name>` is the name of `<rdir>`):
+
 ```
-<rdir>/tonly/<name>/                      Mutect2 run, one folder per patient
-<rdir>/tonly/<name>/<name>.mutect2.maf.rc merged MAF with read counts
-<rdir>/tonly/<name>.log/                  somaticwrapper job scripts and LSF logs
-<rdir>/hotdpotch/<name>/                  hotspot readcount run, one folder per patient
-<rdir>/hotdpotch/<name>/<name>.vaf.summary.tsv          readcount of all hotspots
-<rdir>/hotdpotch/<name>/<name>.vaf.summary.0.05.r2.tsv  hotspots passing the cutoffs
-<rdir>/hotdpotch/<name>.log/              rcwrapper job scripts and LSF logs
-<rdir>/summary/<name>.mutect2.ch.with.header.rmsilent.maf              CH mutations (MAF)
-<rdir>/summary/<name>.mutect2.ch.with.header.rmsilent.maf.cut.tsv      selected columns
-<rdir>/summary/<name>.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv  selected columns + t_vaf
-<rdir>/chscan.<name>.log/                 CHscan job scripts and LSF logs
+<rdir>/<patient>/<patient>.remDup.bam       BAM link for Mutect2
+<rdir>/<patient>/<patient>.N.bam            BAM link for readcount
+<rdir>/<patient>/<patient>.rc.vcf           CH hotspot list
+<rdir>/<patient>/mutect2/                   Mutect2 results
+<rdir>/<patient>/<patient>.mutect2.maf      per-patient MAF
+<rdir>/<patient>/<patient>.N.rc.vaf         per-patient hotspot readcount
+<rdir>/<name>.mutect2.maf.rc                merged MAF with read counts
+<rdir>/<name>.mutect2.ch.with.header.rmsilent.maf              CH mutations (MAF)
+<rdir>/<name>.mutect2.ch.with.header.rmsilent.maf.cut.tsv      selected columns
+<rdir>/<name>.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv  selected columns + t_vaf
+<rdir>/<name>.vaf.summary.tsv               readcount of all hotspots
+<rdir>/<name>.vaf.summary.0.05.r2.tsv       hotspots passing the cutoffs
+<rdir>.log/                                 job scripts and LSF logs of somaticwrapper, rcwrapper and CHscan
 ```
 
 The two final results are `*.cut.vaf.tsv` (CH mutations called by Mutect2) and
 `*.vaf.summary.0.05.r2.tsv` (CH hotspots supported by reads).
+
+Every folder inside `<rdir>` is treated as a sample, so do not put other folders there.
 
 ---
 
@@ -140,3 +146,4 @@ The two final results are `*.cut.vaf.tsv` (CH mutations called by Mutect2) and
 | `ch_maf_filter.pl` | CH gene filter of the merged MAF (step 3) |
 | `hotspot_vaf_filter.pl` | VAF / variant-read filter of the hotspot summary (step 6) |
 | `work_log_test_ch` | Example work log: one-sample test run |
+| `work_log_sennet082526_ch` | Example work log: all samples of sennet082526 |
