@@ -1,20 +1,27 @@
 #!/usr/bin/perl
 ### merge the CH mutations called by Mutect2 (<prefix>.cut.vaf.tsv of ch_maf_filter.pl) and the CH hotspots
 ### passing the cutoffs (output of hotspot_vaf_filter.pl) into one table, one row per sample and variant
-### usage: perl ch_merge.pl <ch mutations .cut.vaf.tsv> <filtered hotspot tsv> <output>
+### usage: perl ch_merge.pl <ch mutations .cut.vaf.tsv> <filtered hotspot tsv> <output> [hotspot maf]
 ### output columns:
 ###   Sample Source Hugo_Symbol Chromosome Start_Position End_Position Reference_Allele Variant_Allele
 ###   Variant_Classification HGVSp_Short Depth Ref_Count Var_Count VAF
 ###   Source: mutect2, hotspot, or mutect2;hotspot (same sample, position and alleles in both tables;
 ###           the read counts are then the Mutect2 ones)
 ###   VAF:    fraction (the hotspot table has percent)
-###   hotspot rows have no annotation in the readcount table: Hugo_Symbol and HGVSp_Short are NA
+###   hotspot rows: the readcount table has no annotation. With a hotspot maf (no header; col1 gene, col5 chr,
+###           col6 start, col9 variant classification, col11 ref, col13 alt, col37 protein change) the gene and
+###           the protein change are taken from it (matched by chr, start, ref, alt). If its classification is NA,
+###           the class is derived from the protein change and the alleles:
+###             ...fs -> Frame_Shift_Ins / Frame_Shift_Del, ...* -> Nonsense_Mutation, e<exon>+/-<n> -> Splice_Site,
+###             p.<aa><pos><aa> -> Missense_Mutation, anything else -> Hotspot
+###           A protein change written without "p." (R882G) gets the prefix.
+###           Without the maf (or for a site not in it): Hugo_Symbol NA, class Hotspot, HGVSp_Short NA
 
 use strict;
 use warnings;
-die "usage: perl $0 <ch mutations .cut.vaf.tsv> <filtered hotspot tsv> <output>\n" unless @ARGV == 3;
+die "usage: perl $0 <ch mutations .cut.vaf.tsv> <filtered hotspot tsv> <output> [hotspot maf]\n" unless (@ARGV == 3 || @ARGV == 4);
 
-my ($f_mut, $f_hot, $f_out) = @ARGV;
+my ($f_mut, $f_hot, $f_out, $f_hsmaf) = @ARGV;
 my $num = qr/^-?\d+(?:\.\d+)?$/;
 
 # read a table with a header line; returns (rows as hash refs)
@@ -44,6 +51,29 @@ my @mut = read_table($f_mut, qw(Hugo_Symbol Chromosome Start_Position Variant_Cl
 my @hot = read_table($f_hot, qw(Sample Chr Start End Reference Variant Depth_T Depth_Ref_T Depth_Var_T Vaf_T
                                 Depth_N Depth_Ref_N Depth_Var_N Vaf_N));
 
+# annotation of the hotspots: chr, start, ref, alt -> [gene, class, protein change]
+my %anno = ();
+if (defined $f_hsmaf && $f_hsmaf ne "") {
+  open(my $HS, "<", $f_hsmaf) or die "Cannot open $f_hsmaf: $!\n";
+  while (my $l = <$HS>) {
+    chomp $l; $l =~ s/\r$//;
+    next if ($l =~ /^#/ || $l =~ /^Hugo_Symbol/ || $l =~ /^\s*$/);
+    my @t = split("\t", $l, -1);
+    next if @t < 37;
+    my ($gene, $chr, $start, $class, $ref, $alt, $prot) = @t[0, 4, 5, 8, 10, 12, 36];
+    $prot = "p.$prot" if $prot =~ /^[A-Z]\d+(?:[A-Z]|\*|fs)/;   # R882G -> p.R882G, as in the other rows
+    if (!defined $class || $class eq "" || $class eq "NA") {
+      if    ($prot =~ /fs/)                            { $class = ($ref eq "-") ? "Frame_Shift_Ins" : "Frame_Shift_Del"; }
+      elsif ($prot =~ /\*$/)                           { $class = "Nonsense_Mutation"; }
+      elsif ($prot =~ /^e\d+[+-]\d+$/)                 { $class = "Splice_Site"; }
+      elsif ($prot =~ /^(?:p\.)?[A-Z]\d+[A-Z]$/)       { $class = "Missense_Mutation"; }
+      else                                             { $class = "Hotspot"; }
+    }
+    $anno{join("\t", $chr, $start, $ref, $alt)} = [$gene, $class, ($prot eq "" ? "NA" : $prot)];
+  }
+  close $HS;
+}
+
 my @out = ();
 my %row_of = ();   # sample, chr, start, ref, alt -> row
 foreach my $r (@mut) {
@@ -62,8 +92,9 @@ foreach my $r (@hot) {
   # the bams are read as the normal sample by rcwrapper; use the tumor columns only if they hold numbers
   my $s = ($r->{Depth_Var_T} =~ $num && $r->{Vaf_T} =~ $num) ? "T" : "N";
   my $vaf = ($r->{"Vaf_$s"} =~ $num) ? $r->{"Vaf_$s"} / 100 : "NA";
-  push @out, [$r->{Sample}, "hotspot", "NA", $r->{Chr}, $r->{Start}, $r->{End}, $r->{Reference}, $r->{Variant},
-              "Hotspot", "NA", $r->{"Depth_$s"}, $r->{"Depth_Ref_$s"}, $r->{"Depth_Var_$s"}, $vaf];
+  my $a = $anno{join("\t", $r->{Chr}, $r->{Start}, $r->{Reference}, $r->{Variant})} || ["NA", "Hotspot", "NA"];
+  push @out, [$r->{Sample}, "hotspot", $a->[0], $r->{Chr}, $r->{Start}, $r->{End}, $r->{Reference}, $r->{Variant},
+              $a->[1], $a->[2], $r->{"Depth_$s"}, $r->{"Depth_Ref_$s"}, $r->{"Depth_Var_$s"}, $vaf];
   $n_hot++;
 }
 

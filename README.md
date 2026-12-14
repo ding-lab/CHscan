@@ -73,6 +73,7 @@ matches `--dtype`, and, if given, the sample name matches `--snpat`. One BAM is 
 
 - `--chgene`: CH gene list, one gene symbol per line
 - `--hotspot`: CH hotspot list, tab-delimited: chr, start, end, reference, variant
+- `--hotspotmaf`: annotation of the same hotspots, MAF columns without header (col 1 gene, col 5 chr, col 6 start, col 11 reference, col 13 variant, col 37 protein change); used for the merged table
 
 ---
 
@@ -102,6 +103,7 @@ perl chscan.pl --bam <bam table> --rdir <run folder> --ref <reference fasta> \
 | `--dtype` | Regex on data type | `WXS` |
 | `--chgene` | CH gene list | see `chscan.pl` |
 | `--hotspot` | CH hotspot list | see `chscan.pl` |
+| `--hotspotmaf` | CH hotspot MAF for annotating hotspots in the merged table (`none`: no annotation) | see `chscan.pl` |
 | `--hs_minvaf` | Minimum hotspot VAF in percent (exclusive) | `5` |
 | `--hs_minreads` | Minimum hotspot variant reads | `2` |
 | `--swdir`, `--swbranch` | somaticwrapper folder and expected branch (`none` skips the check) | `tonly.v3.1` |
@@ -141,7 +143,7 @@ one row per sample and variant:
 |--------|---------|
 | `Sample` | Patient ID |
 | `Source` | `mutect2`, `hotspot`, or `mutect2;hotspot` (same sample, position and alleles in both; read counts are then the Mutect2 ones) |
-| `Hugo_Symbol`, `Variant_Classification`, `HGVSp_Short` | From the MAF; hotspot rows have `NA`, `Hotspot`, `NA` (the readcount table has no annotation) |
+| `Hugo_Symbol`, `Variant_Classification`, `HGVSp_Short` | From the MAF. Hotspot rows: gene and protein change from the hotspot MAF (`--hotspotmaf`, matched by chr, start, ref, alt); the class is derived from the protein change when the hotspot MAF has none (`fs` -> Frame_Shift_Ins/Del, `*` -> Nonsense_Mutation, `e21-2` -> Splice_Site, `p.V617F` -> Missense_Mutation, otherwise `Hotspot`) |
 | `Chromosome`, `Start_Position`, `End_Position`, `Reference_Allele`, `Variant_Allele` | Variant |
 | `Depth`, `Ref_Count`, `Var_Count` | Read counts |
 | `VAF` | Fraction (the hotspot table itself has percent) |

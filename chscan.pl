@@ -64,6 +64,8 @@ Options:
 <dtype>       regex on data type (col5) (default WXS)
 <chgene>      CH gene list, one gene per line
 <hotspot>     CH hotspot vcf (chr, start, end, ref, var)
+<hotspotmaf>  CH hotspot maf with gene (col1) and protein change (col37), used to annotate the hotspots
+              in the merged table of step 6 (none: no annotation)
 <hs_minvaf>   minimum hotspot VAF in percent, exclusive (default 5)
 <hs_minreads> minimum hotspot variant reads (default 2)
 <swdir>       somaticwrapper folder; must be on branch <swbranch> (default tonly.v3.1)
@@ -90,6 +92,7 @@ my $sn_pat           = '';
 my $dtype_pat        = 'WXS';
 my $f_chgene         = "/storage1/fs1/dinglab/Active/Projects/scao/ch/data/genelist19.nm04.tsv";
 my $f_hotspot        = "/storage1/fs1/dinglab/Active/Projects/scao/ch/data/GP-77.unique.nc22.hotspot.vcf";
+my $f_hotspot_maf    = "/storage1/fs1/dinglab/Active/Projects/scao/ch/data/GP-77.unique.nc22.hotspot.v3.maf";
 my $hs_minvaf        = 5;
 my $hs_minreads      = 2;
 my $sw_dir           = "/storage1/fs1/songcao/Active/Git/somaticwrapper";
@@ -116,6 +119,7 @@ GetOptions(
   "dtype=s"       => \$dtype_pat,
   "chgene=s"      => \$f_chgene,
   "hotspot=s"     => \$f_hotspot,
+  "hotspotmaf=s"  => \$f_hotspot_maf,
   "hs_minvaf=f"   => \$hs_minvaf,
   "hs_minreads=i" => \$hs_minreads,
   "swdir=s"       => \$sw_dir,
@@ -345,7 +349,9 @@ sub bsub_hotspot_filter {
   print $FH "    ".$run_script_path."hotspot_vaf_filter.pl $f_vaf_sum $f_vaf_filter $hs_minvaf $hs_minreads || exit 1\n";
   # merge with the CH mutations of step 3
   print $FH "if [ ! -s \"$ch_prefix.cut.vaf.tsv\" ]; then echo \"ERROR: missing CH mutation table (run step 3 first), no merged table: $ch_prefix.cut.vaf.tsv\" >&2; exit 1; fi\n";
-  print $FH "    ".$run_script_path."ch_merge.pl $ch_prefix.cut.vaf.tsv $f_vaf_filter $f_merged || exit 1\n";
+  my $hsmaf = ($f_hotspot_maf eq "" || $f_hotspot_maf eq "none") ? "" : " $f_hotspot_maf";
+  if ($hsmaf ne "" && ! -s $f_hotspot_maf) { die "ERROR: hotspot maf not found: $f_hotspot_maf (use --hotspotmaf none to merge without annotation)\n"; }
+  print $FH "    ".$run_script_path."ch_merge.pl $ch_prefix.cut.vaf.tsv $f_vaf_filter $f_merged$hsmaf || exit 1\n";
   close $FH;
 
   my @dep = ();
