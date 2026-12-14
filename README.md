@@ -161,4 +161,3 @@ Every folder inside `<rdir>` is treated as a sample, so do not put other folders
 | `hotspot_vaf_filter.pl` | VAF / variant-read filter of the hotspot summary (step 6) |
 | `ch_merge.pl` | Merge of the CH mutations and the filtered hotspots (step 6) |
 | `work_log_test_ch` | Example work log: one-sample test run |
-| `work_log_sennet082526_ch` | Example work log: all samples of sennet082526 |
