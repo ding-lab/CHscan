@@ -19,7 +19,7 @@ Starting from a table of BAM files, CHscan:
 3. Keeps non-silent mutations in CH genes and adds the VAF.
 4. Links the same BAMs for readcount and copies the CH hotspot list into each patient folder.
 5. Runs bam-readcount on the hotspot positions (rcwrapper).
-6. Keeps hotspots that pass the VAF and variant-read cutoffs.
+6. Keeps hotspots that pass the VAF and variant-read cutoffs, and merges them with the CH mutations of step 3 into one table.
 
 ---
 
@@ -33,10 +33,11 @@ Starting from a table of BAM files, CHscan:
 | **3** | Filter the MAF for CH genes, remove silent mutations, add VAF |
 | **4** | Set up the run folder for hotspots (link BAMs as `<patient>.N.bam`, copy hotspot vcf as `<patient>.rc.vcf`) |
 | **5** | Run rcwrapper (bam-readcount of CH hotspots) |
-| **6** | Filter the hotspot readcount summary by VAF and variant reads |
+| **6** | Filter the hotspot readcount summary by VAF and variant reads, and merge the result with the CH mutations of step 3 |
 
 In step 0, the CH MAF filter (step 3) waits for the somaticwrapper report job, and the
-hotspot filter (step 6) waits for the rcwrapper report job.
+hotspot filter and merge (step 6) waits for the rcwrapper report job and for step 3.
+When step 6 is run on its own, the CH mutation table of step 3 must already exist.
 
 ---
 
@@ -128,11 +129,22 @@ One run folder, laid out like a somaticwrapper run folder (`<name>` is the name 
 <rdir>/<name>.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv  selected columns + t_vaf
 <rdir>/<name>.vaf.summary.tsv               readcount of all hotspots
 <rdir>/<name>.vaf.summary.0.05.r2.tsv       hotspots passing the cutoffs
+<rdir>/<name>.mutect2.hotspot.merged.tsv    CH mutations and hotspots passing the cutoffs, in one table
 <rdir>.log/                                 job scripts and LSF logs of somaticwrapper, rcwrapper and CHscan
 ```
 
 The two final results are `*.cut.vaf.tsv` (CH mutations called by Mutect2) and
-`*.vaf.summary.0.05.r2.tsv` (CH hotspots supported by reads).
+`*.vaf.summary.0.05.r2.tsv` (CH hotspots supported by reads). `*.mutect2.hotspot.merged.tsv` holds both,
+one row per sample and variant:
+
+| Column | Content |
+|--------|---------|
+| `Sample` | Patient ID |
+| `Source` | `mutect2`, `hotspot`, or `mutect2;hotspot` (same sample, position and alleles in both; read counts are then the Mutect2 ones) |
+| `Hugo_Symbol`, `Variant_Classification`, `HGVSp_Short` | From the MAF; hotspot rows have `NA`, `Hotspot`, `NA` (the readcount table has no annotation) |
+| `Chromosome`, `Start_Position`, `End_Position`, `Reference_Allele`, `Variant_Allele` | Variant |
+| `Depth`, `Ref_Count`, `Var_Count` | Read counts |
+| `VAF` | Fraction (the hotspot table itself has percent) |
 
 Every folder inside `<rdir>` is treated as a sample, so do not put other folders there.
 
@@ -145,5 +157,6 @@ Every folder inside `<rdir>` is treated as a sample, so do not put other folders
 | `chscan.pl` | Main pipeline script |
 | `ch_maf_filter.pl` | CH gene filter of the merged MAF (step 3) |
 | `hotspot_vaf_filter.pl` | VAF / variant-read filter of the hotspot summary (step 6) |
+| `ch_merge.pl` | Merge of the CH mutations and the filtered hotspots (step 6) |
 | `work_log_test_ch` | Example work log: one-sample test run |
 | `work_log_sennet082526_ch` | Example work log: all samples of sennet082526 |

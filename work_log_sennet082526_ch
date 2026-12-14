@@ -38,9 +38,11 @@ bjobs -g /songcao/SomaticWXS
 ## logs:          /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch.log
 ## CH mutations:  /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
 ## CH hotspots:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.vaf.summary.0.05.r2.tsv
+## merged table:  /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.hotspot.merged.tsv   (CH mutations + CH hotspots, made in step 6)
 
 cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
 cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.vaf.summary.0.05.r2.tsv
+cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.hotspot.merged.tsv
 
 ## step 5: compare with the original sennet082526 run ##
 diff /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/summary/sennet082526.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/sennet082526.ch/sennet082526.ch.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv

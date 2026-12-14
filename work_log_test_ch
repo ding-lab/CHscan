@@ -39,9 +39,11 @@ bjobs -g /songcao/SomaticWXS
 ## logs:          /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2.log
 ## CH mutations:  /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2/test.ch2.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
 ## CH hotspots:   /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2/test.ch2.vaf.summary.0.05.r2.tsv
+## merged table:  /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2/test.ch2.mutect2.hotspot.merged.tsv   (CH mutations + CH hotspots, made in step 6)
 
 cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2/test.ch2.mutect2.ch.with.header.rmsilent.maf.cut.vaf.tsv
 cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2/test.ch2.vaf.summary.0.05.r2.tsv
+cat /storage1/fs1/dinglab/Active/Projects/scao/ch/spatial/tonly/test.ch2/test.ch2.mutect2.hotspot.merged.tsv
 
 ## step 5: compare with the sennet082526 run ##
 ## expected for SN280R1: one CH mutation, TET2 chr4:105243584 C>- p.S1224Rfs*23 (t_depth 302, t_alt 24, vaf 0.079)

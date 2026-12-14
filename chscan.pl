@@ -12,10 +12,10 @@ use File::Spec;
 our $SW_J5_JID = '';   # somaticwrapper run-level report job (maf.rc)
 our $J3_JID    = '';   # CH gene filter of the mutect2 maf
 our $RC_J2_JID = '';   # rcwrapper run-level report job (vaf.summary.tsv)
-our $J6_JID    = '';   # hotspot vaf filter
+our $J6_JID    = '';   # hotspot vaf filter + merge with the CH mutations
 # --------------------------------
 
-my $version = 1.1;
+my $version = 1.2;
 
 # color for logs / usage
 my $yellow = "\e[33m";
@@ -38,6 +38,7 @@ $yellow     Usage: perl \$0 --bam --rdir --ref --users --groupname --step [--log
           <rdir>/<name>.mutect2.maf.rc        merged maf (somaticwrapper)
           <rdir>/<name>.mutect2.ch.*          CH mutation tables
           <rdir>/<name>.vaf.summary*.tsv      hotspot readcount (rcwrapper) and filtered hotspots
+          <rdir>/<name>.mutect2.hotspot.merged.tsv   CH mutations (Mutect2) and filtered hotspots in one table
 <log>   = full path of the folder for saving job scripts and LSF logs (default <rdir>.log)
 <step>  = run a stage (required):
 $green [0] Submit all steps with dependencies
@@ -46,7 +47,7 @@ $green [2] Run somaticwrapper tumor-only pipeline (Mutect2 -> maf.rc)
 $green [3] Filter the maf for CH genes, remove silent, add VAF
 $cyan  [4] Set up run folder for hotspots (link bams as <patient>.N.bam, copy hotspot vcf as <patient>.rc.vcf)
 $cyan  [5] Run rcwrapper (bam-readcount of CH hotspots)
-$cyan  [6] Filter hotspot readcount summary by VAF and variant reads$normal
+$cyan  [6] Filter hotspot readcount summary by VAF and variant reads, and merge with the CH mutations of step 3$normal
 
 Options:
 <ref>         human reference fasta (required for steps 0, 2, 5)
@@ -178,6 +179,7 @@ my $f_maf_rc     = "$run_dir/$run_name.mutect2.maf.rc";
 my $ch_prefix    = "$run_dir/$run_name.mutect2.ch.with.header.rmsilent.maf";
 my $f_vaf_sum    = "$run_dir/$run_name.vaf.summary.tsv";
 my $f_vaf_filter = sprintf("%s/%s.vaf.summary.%.2f.r%d.tsv", $run_dir, $run_name, $hs_minvaf / 100, $hs_minreads);
+my $f_merged     = "$run_dir/$run_name.mutect2.hotspot.merged.tsv";
 
 # ---------------- SUBS ----------------
 
@@ -263,10 +265,11 @@ sub run_wrapper {
 }
 
 sub submit_job {
-  my ($current_job_file, $dep_jid) = @_;
+  my ($current_job_file, @dep_jids) = @_;   # the job waits for all job ids given
   my $lsf_out = "$lsf_file_dir/$current_job_file.out";
   my $lsf_err = "$lsf_file_dir/$current_job_file.err";
-  my $dep = $dep_jid ? "-w \"done($dep_jid)\" " : "";
+  @dep_jids = grep { defined $_ && $_ ne "" } @dep_jids;
+  my $dep = @dep_jids ? "-w \"".join(" && ", map { "done($_)" } @dep_jids)."\" " : "";
   my $cmd = "LSF_DOCKER_PRESERVE_ENVIRONMENT=false bsub ${dep}-q $q_name -g /$compute_username/$group_name -n 1 -R \"select[mem>4000] rusage[mem=4000]\" -M 4000000 -a 'docker(scao/dailybox)' -o $lsf_out -e $lsf_err bash $job_files_dir/$current_job_file";
   if ($dry) { print $cyan, $cmd, $normal, "\n"; return ""; }
   `rm -f $lsf_out $lsf_err`;
@@ -339,15 +342,19 @@ sub bsub_hotspot_filter {
   open(my $FH, ">", "$job_files_dir/$current_job_file") or die $!;
   print $FH "#!/bin/bash\n";
   print $FH "if [ ! -s \"$f_vaf_sum\" ]; then echo \"ERROR: missing readcount summary: $f_vaf_sum\" >&2; exit 1; fi\n";
-  print $FH "    ".$run_script_path."hotspot_vaf_filter.pl $f_vaf_sum $f_vaf_filter $hs_minvaf $hs_minreads\n";
+  print $FH "    ".$run_script_path."hotspot_vaf_filter.pl $f_vaf_sum $f_vaf_filter $hs_minvaf $hs_minreads || exit 1\n";
+  # merge with the CH mutations of step 3
+  print $FH "if [ ! -s \"$ch_prefix.cut.vaf.tsv\" ]; then echo \"ERROR: missing CH mutation table (run step 3 first), no merged table: $ch_prefix.cut.vaf.tsv\" >&2; exit 1; fi\n";
+  print $FH "    ".$run_script_path."ch_merge.pl $ch_prefix.cut.vaf.tsv $f_vaf_filter $f_merged || exit 1\n";
   close $FH;
 
-  my $dep = "";
+  my @dep = ();
   if (defined $status_dep && $status_dep eq "1") {
     die "ERROR: no job id for the rcwrapper report job; run step 6 after $f_vaf_sum is made\n" unless ($RC_J2_JID || $dry);
-    $dep = $RC_J2_JID;
+    die "ERROR: no job id for the CH maf filter job; run step 6 after $ch_prefix.cut.vaf.tsv is made\n" unless ($J3_JID || $dry);
+    @dep = ($RC_J2_JID, $J3_JID);
   }
-  $J6_JID = submit_job($current_job_file, $dep);
+  $J6_JID = submit_job($current_job_file, @dep);
 }
 
 # ---------------- MAIN ----------------
@@ -362,7 +369,7 @@ if ($step_number == 0) {
   bsub_ch_maf(1);                # 3 waits on somaticwrapper j5
   setup_hotspot();               # 4
   run_rcwrapper();               # 5: j0 -> j1 -> j2
-  bsub_hotspot_filter(1);        # 6 waits on rcwrapper j2
+  bsub_hotspot_filter(1);        # 6 waits on rcwrapper j2 and on the CH maf filter (3)
   print "Queued CH jobs: maf filter=$J3_JID hotspot filter=$J6_JID\n";
 }
 elsif ($step_number == 1) { setup_tonly(); }
@@ -374,7 +381,7 @@ elsif ($step_number == 3) {
 elsif ($step_number == 4) { setup_hotspot(); }
 elsif ($step_number == 5) { run_rcwrapper(); }
 elsif ($step_number == 6) {
-  print $yellow, "Submitting job for filtering hotspot readcount $f_vaf_sum ...", $normal, "\n";
+  print $yellow, "Submitting job for filtering hotspot readcount $f_vaf_sum and merging with the CH mutations ...", $normal, "\n";
   bsub_hotspot_filter(0);
 }
 
@@ -383,6 +390,7 @@ if ($step_number == 0 || $step_number == 3) {
 }
 if ($step_number == 0 || $step_number == 6) {
   print "CH hotspots:  $f_vaf_filter\n";
+  print "Merged table: $f_merged\n";
 }
 
 exit 0;
